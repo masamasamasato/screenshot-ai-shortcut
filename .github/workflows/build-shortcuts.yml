@@ -3,10 +3,14 @@ name: Build signed shortcuts
 on:
   workflow_dispatch:
   push:
-    branches:
-      - cursor/signed-shortcut-distribution-3739
     paths:
       - scripts/build-shortcuts.py
+      - scripts/test-shortcuts.py
+      - .github/workflows/build-shortcuts.yml
+  pull_request:
+    paths:
+      - scripts/build-shortcuts.py
+      - scripts/test-shortcuts.py
       - .github/workflows/build-shortcuts.yml
 
 permissions:
@@ -19,8 +23,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Validate unsigned shortcuts
+        run: python3 scripts/test-shortcuts.py --unsigned-only
+
       - name: Build and sign shortcuts
         run: python3 scripts/build-shortcuts.py
+
+      - name: Validate signed shortcuts
+        run: python3 scripts/test-shortcuts.py
 
       - name: Upload signed shortcuts
         uses: actions/upload-artifact@v5

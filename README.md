@@ -1,6 +1,6 @@
 # スクショ AI 質問（screenshot-ai-shortcut）
 
-iPhone（iOS 27）の画面を 1 タップで撮影し、好みの AI にすぐ質問できる iOS ショートカットおよび GitHub Pages 配布サイトのリポジトリです。
+iPhone（iOS 27）の画面を 1 タップで撮影し、Apple または ChatGPT にその場で質問できる iOS ショートカットおよび GitHub Pages 配布サイトのリポジトリです。質問のコピーや手動の貼り付けは不要です。
 
 ## 配布ページ
 
@@ -10,10 +10,10 @@ iPhone（iOS 27）の画面を 1 タップで撮影し、好みの AI にすぐ�
 
 ## ショートカットの生成と配布
 
-5 本の署名済み `.shortcut` は `scripts/build-shortcuts.py` で生成し、配布ページから 1 タップで追加できます。
+2 本の署名済み `.shortcut` は `scripts/build-shortcuts.py` で生成し、配布ページから 1 タップで追加できます。
 
 1. `python3 scripts/build-shortcuts.py` を実行する。
-2. スクリプトが Apple / ChatGPT / Claude / Gemini / Grok 用の binary plist を作り、[Shortcuty Sign](https://sign.shortcuty.app/sign) で公開署名（`AEA1`）する。
+2. スクリプトが Apple / ChatGPT 用の binary plist を作り、[Shortcuty Sign](https://sign.shortcuty.app/sign) で公開署名（`AEA1`）する。
 3. 署名済みファイルは `site/shortcuts/` に保存される。
 4. [`site/shortcuts.json`](site/shortcuts.json) の `shortcutFile` が各ファイルを指す。`icloudUrl` がある場合はそちらを優先する。
 
@@ -28,23 +28,21 @@ iPhone（iOS 27）の画面を 1 タップで撮影し、好みの AI にすぐ�
 
 - **AI の選び方**：普段使う AI を 1 つ固定して 1 タップ即起動（変えたいときは配布ページからいつでも切り替え可能）
 - **質問の入力体験**：自由入力＋定型文チップ（要約・翻訳・解説）
-- **回答の見せ方**：質問文をコピーし、撮ったスクショを共有シートで対象 AI へ渡す。貼り付けて送信したあと、AI アプリで回答を確認する
+- **回答の見せ方**：撮ったスクショと質問を「モデルを使用」へ直接渡し、その場で回答を表示する。追加の質問もできる。必要なら回答をコピーするか、ChatGPT アプリで続ける
 - **起動方法の推し**：背面タップ（ダブルタップ）
 
 ## 対象 AI
 
 | AI | アプリの事前導入 | 質問のしかた | 回答の見え方 |
 | :--- | :--- | :--- | :--- |
-| Apple 標準 | 不要 | 質問をコピーし、スクショを共有シートで渡す | 共有先の AI で確認 |
-| ChatGPT | 不要 | 質問をコピーし、スクショを共有シートで渡す | ChatGPT アプリで確認 |
-| Claude | 必要 | 質問をコピーし、スクショを共有シートで渡す | Claude アプリで確認 |
-| Gemini | 必要 | 質問をコピーし、スクショを共有シートで渡す | Gemini アプリで確認 |
-| Grok | 必要 | 質問をコピーし、スクショを共有シートで渡す | Grok アプリで確認 |
+| Apple | 不要 | スクショと質問を Apple Intelligence へ直接渡す | その場で表示（追加質問可） |
+| ChatGPT | 不要 | スクショと質問を ChatGPT へ直接渡す | その場で表示（追加質問可）。アプリでも継続可 |
 
 ## ローカル確認
 
 ```bash
 python3 scripts/build-shortcuts.py
+python3 scripts/test-shortcuts.py
 python3 -m http.server 4173 --directory site
 ```
 

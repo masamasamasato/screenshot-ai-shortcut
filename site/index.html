@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="画面を撮って、好きな AI にすぐ質問。iPhone 用ショートカットの配布ページです。"
+      content="画面を撮って、Apple か ChatGPT にすぐ質問。コピペ不要で、その場で回答できます。"
     />
     <title>スクショ AI 質問</title>
     <link rel="stylesheet" href="styles.css" />
@@ -15,17 +15,14 @@
     <main class="page">
       <header class="hero">
         <h1>スクショ AI 質問</h1>
-        <p class="catch">画面を撮って、好きな AI にすぐ質問。</p>
+        <p class="catch">画面を撮って、その場で回答。コピペ不要。</p>
       </header>
 
       <section class="picker" aria-labelledby="ai-label">
         <p id="ai-label" class="label">使う AI</p>
         <div class="ai-grid" role="group" aria-labelledby="ai-label">
-          <button type="button" class="ai-btn" data-ai="apple" aria-pressed="false">Apple</button>
+          <button type="button" class="ai-btn is-selected" data-ai="apple" aria-pressed="true">Apple</button>
           <button type="button" class="ai-btn" data-ai="chatgpt" aria-pressed="false">ChatGPT</button>
-          <button type="button" class="ai-btn is-selected" data-ai="claude" aria-pressed="true">Claude</button>
-          <button type="button" class="ai-btn" data-ai="gemini" aria-pressed="false">Gemini</button>
-          <button type="button" class="ai-btn" data-ai="grok" aria-pressed="false">Grok</button>
         </div>
       </section>
 
@@ -33,20 +30,20 @@
         <a
           id="cta"
           class="cta"
-          href="./shortcuts/screenshot-ai-claude.shortcut"
+          href="./shortcuts/screenshot-ai-apple.shortcut"
         >
-          Claude 用ショートカットを追加
+          Apple 用ショートカットを追加
         </a>
         <p id="notice" class="notice" hidden role="status" aria-live="polite" tabindex="-1"></p>
-        <p id="store-slot" class="store-slot">
+        <p id="store-slot" class="store-slot is-empty">
           <a
             id="store-link"
             class="store-link"
-            href="https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684"
-            target="_blank"
-            rel="noopener noreferrer"
+            href=""
+            aria-hidden="true"
+            tabindex="-1"
           >
-            Claude アプリがまだの方は <span>App Store へ ↗</span>
+            アプリがまだの方は <span>App Store へ ↗</span>
           </a>
         </p>
       </section>
@@ -64,6 +61,14 @@
               <li>一覧から、追加したショートカットを選ぶ</li>
             </ol>
             <p>以降は、iPhone の背面を 2 回タップするだけで起動できます。</p>
+          </div>
+        </details>
+        <details>
+          <summary>使い方</summary>
+          <div class="help-body">
+            <p>
+              起動すると今の画面を撮り、質問を選ぶとその場で回答が表示されます。続けて追加の質問もできます。回答をコピーしたり、ChatGPT アプリで続けたりすることもできます。
+            </p>
           </div>
         </details>
         <details>

@@ -1,6 +1,6 @@
 # スクショ AI 質問 — iOS 27 ショートカット配布ガイド
 
-対象: iOS 27.2.1 の iPhone。5 本のショートカットは `scripts/build-shortcuts.py` で自動生成し、Shortcuty Sign で公開署名したうえで、配布ページから追加します。
+対象: iOS 27.2.1 の iPhone。2 本のショートカットは `scripts/build-shortcuts.py` で自動生成し、Shortcuty Sign で公開署名したうえで、配布ページから追加します。
 
 配布ページは [https://masamasamasato.github.io/screenshot-ai-shortcut/](https://masamasamasato.github.io/screenshot-ai-shortcut/) です。メインボタンは、登録済みの iCloud リンクがあればそれを開き、なければ署名済み `.shortcut` ファイルを開きます。
 
@@ -9,20 +9,18 @@
 - 普段は **固定した AI 1 本** を背面タップで即起動する。変えたいときだけ、配布ページで別 AI のショートカットを追加し、背面タップの割り当てを切り替える。
 - 起動すると今の画面を自動で撮影する。
 - 質問はメニューで `要約して` / `翻訳して` / `わかりやすく解説して` / `自由に入力する` から選ぶ。
-- 選んだ質問文はクリップボードへコピーされる。通知のあと共有シートが開くので、撮ったスクショを対象 AI へ渡し、質問を貼り付けて送信する。
+- 選んだ質問と撮ったスクショは、「モデルを使用」へ直接渡される。コピーや貼り付けは不要。
+- 回答はその場で表示され、追加の質問もできる。そのあと `回答をコピー` / `完了` を選べる。ChatGPT 用では `ChatGPT アプリで続ける` も選べる。
 - API キーは使わない。個人情報や特定アカウント情報も含めない。
 
-未導入エラーを避けるため、AI ごとに専用ショートカットを 5 本用意します。1 本のショートカットの中で AI を毎回選ぶ構成にはしません。
+未導入エラーを避けるため、AI ごとに専用ショートカットを 2 本用意します。1 本のショートカットの中で AI を毎回選ぶ構成にはしません。
 
 | ショートカット名 | ファイル | 回答の見え方 | アプリの事前導入 |
 | :--- | :--- | :--- | :--- |
-| スクショでAppleに質問 | `site/shortcuts/screenshot-ai-apple.shortcut` | 共有先で確認 | 不要 |
-| スクショでChatGPTに質問 | `site/shortcuts/screenshot-ai-chatgpt.shortcut` | ChatGPT アプリで確認 | 任意 |
-| スクショでClaudeに質問 | `site/shortcuts/screenshot-ai-claude.shortcut` | Claude アプリで確認 | 必要 |
-| スクショでGeminiに質問 | `site/shortcuts/screenshot-ai-gemini.shortcut` | Gemini アプリで確認 | 必要 |
-| スクショでGrokに質問 | `site/shortcuts/screenshot-ai-grok.shortcut` | Grok アプリで確認 | 必要 |
+| スクショでAppleに質問 | `site/shortcuts/screenshot-ai-apple.shortcut` | その場で表示 | 不要 |
+| スクショでChatGPTに質問 | `site/shortcuts/screenshot-ai-chatgpt.shortcut` | その場で表示。アプリでも継続可 | 任意 |
 
-5 本とも、iOS 標準アクションだけで組み立てています。流れは共通で、通知文の AI 名だけが違います。
+2 本とも、iOS 標準アクションだけで組み立てています。流れは共通で、「モデルを使用」のモデル名と、回答後メニューだけが違います。
 
 ## 自動生成と署名
 
@@ -30,11 +28,12 @@
 
 ```bash
 python3 scripts/build-shortcuts.py
+python3 scripts/test-shortcuts.py
 ```
 
 スクリプトは次を行います。
 
-1. 5 本の unsigned binary plist を一時ディレクトリへ書き出す。
+1. 2 本の unsigned binary plist を一時ディレクトリへ書き出す。
 2. `curl -sS -A "cherri/1.0" -F "shortcut=@<unsigned>" https://sign.shortcuty.app/sign -o <signed>` で公開署名する。
 3. 署名後ファイルの先頭 4 バイトが `AEA1` で、サイズが数 KB〜数十 KB であることを確認する。
 4. 署名済みファイルだけを `site/shortcuts/` へ保存する。
@@ -47,18 +46,23 @@ python3 scripts/build-shortcuts.py
    - `翻訳して` → `この画面の内容を自然な日本語に翻訳してください。`
    - `わかりやすく解説して` → `この画面の内容を初心者にもわかりやすく解説してください。`
    - `自由に入力する` → `is.workflow.actions.ask`（入力タイプ `Text`）
-3. 選んだ質問テキストを `is.workflow.actions.setclipboard` でコピーする。
-4. `is.workflow.actions.notification` で「質問をコピーしました。次の画面で貼り付けて送信してください（AI名）」と案内する。
-5. `is.workflow.actions.getvariable` で `Screenshot` を取り出し、`is.workflow.actions.share` で共有シートへ渡す。
+3. 選んだ質問を変数 `質問` に保存する。
+4. `is.workflow.actions.askllm`（モデルを使用）へ、`質問` と `Screenshot` を `WFLLMPrompt` で直接渡す。
+   - Apple 用: `WFLLMModel` = `Apple Intelligence`
+   - ChatGPT 用: `WFLLMModel` = `ChatGPT`
+   - `FollowUp` = `True`（その場で回答表示し、追加質問できる）
+5. 回答を変数 `回答` に保存し、結果メニューを出す。
+   - `回答をコピー` → `is.workflow.actions.setclipboard`
+   - ChatGPT 用のみ: `ChatGPT アプリで続ける` → 回答をコピーして `chatgpt://` を開く
+   - `完了` → `is.workflow.actions.nothing`
+
+`WFWorkflowTypes` には `ActionExtension` を含め、共有シートからも起動できます。通常起動で共有入力待ちにならないよう、`WFWorkflowHasShortcutInputVariables` は `False` です。
 
 ## 配布前の準備
 
 1. iPhone を iOS 27.2.1 にする。
-2. Claude / Gemini / Grok 用を使う場合は、それぞれの公式アプリを入れてサインインする。
-   - [Claude](https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684)
-   - [Gemini](https://apps.apple.com/jp/app/google-gemini/id6477489729)
-   - [Grok](https://apps.apple.com/jp/app/grok/id6670324846)
-3. ChatGPT を使う場合は、必要なら [ChatGPT](https://apps.apple.com/jp/app/chatgpt/id6448311069) を入れる。
+2. Apple Intelligence をオンにする。
+3. ChatGPT を使う場合は、設定の Apple Intelligence から ChatGPT 拡張をオンにする。必要なら [ChatGPT](https://apps.apple.com/jp/app/chatgpt/id6448311069) を入れる。
 4. 初回実行で「スクリーンショットを撮る」の許可が出たら許可する。
 
 ## shortcuts.json
@@ -67,19 +71,19 @@ python3 scripts/build-shortcuts.py
 
 ```json
 {
-  "id": "claude",
-  "name": "Claude",
+  "id": "chatgpt",
+  "name": "ChatGPT",
   "icloudUrl": "",
-  "shortcutFile": "./shortcuts/screenshot-ai-claude.shortcut",
-  "appStoreUrl": "https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684",
-  "requiresApp": true
+  "shortcutFile": "./shortcuts/screenshot-ai-chatgpt.shortcut",
+  "appStoreUrl": "https://apps.apple.com/jp/app/chatgpt/id6448311069",
+  "requiresApp": false
 }
 ```
 
 - `icloudUrl` が入っているときは、そのリンクを優先する。
 - `icloudUrl` が空で `shortcutFile` があるときは、署名済み `.shortcut` を開く。
 - どちらも空のときだけ、「iCloud リンク未登録です（作成ガイドへ）」と案内する。
-- `requiresApp` が `true` の AI だけ、App Store への 1 行リンクを出す。Apple と ChatGPT は `false` のままにする。
+- Apple と ChatGPT は `requiresApp` を `false` のままにする。
 - 保存して `main` にマージすると、GitHub Pages が自動で更新される。
 
 iCloud リンクを使う場合の取得手順は次のとおりです。
@@ -105,6 +109,6 @@ iCloud リンクを使う場合の取得手順は次のとおりです。
 
 - ショートカットを追加できない: 配布ファイルが署名済み（先頭 `AEA1`）か、Safari で `.shortcut` を直接開けるかを確認する。
 - スクショにショートカット画面が写る: 実行前に、質問したいアプリの画面へ戻ってから背面タップする。
-- 共有シートに対象 AI が出ない: 対象アプリを入れ直し、共有シートの候補を編集して表示対象に加える。
-- 質問が貼れない: 通知のあと、AI アプリの入力欄でペーストする。クリップボードの許可が出たら許可する。
+- 「モデルを使用」が出ない、または失敗する: Apple Intelligence がオンか、対象モデルが使える端末・言語・地域かを確認する。ChatGPT 用は ChatGPT 拡張もオンにする。
+- 追加質問の画面が閉じない: 「モデルを使用」の Follow Up 画面で会話を終えると、回答後メニューへ進む。
 - iCloud リンクが開けない: リンクを取り直し、`shortcuts.json` の URL に余分な空白や改行が入っていないか確認する。

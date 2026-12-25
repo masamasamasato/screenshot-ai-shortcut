@@ -1,5 +1,5 @@
 const STORAGE_KEY = "screenshot-ai-selected";
-const DEFAULT_AI = "claude";
+const DEFAULT_AI = "apple";
 const FALLBACK_GUIDE =
   "https://github.com/masamasamasato/screenshot-ai-shortcut/blob/main/docs/shortcuts.md";
 
@@ -19,30 +19,6 @@ const FALLBACK_SHORTCUTS = [
     shortcutFile: "./shortcuts/screenshot-ai-chatgpt.shortcut",
     appStoreUrl: "https://apps.apple.com/jp/app/chatgpt/id6448311069",
     requiresApp: false,
-  },
-  {
-    id: "claude",
-    name: "Claude",
-    icloudUrl: "",
-    shortcutFile: "./shortcuts/screenshot-ai-claude.shortcut",
-    appStoreUrl: "https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684",
-    requiresApp: true,
-  },
-  {
-    id: "gemini",
-    name: "Gemini",
-    icloudUrl: "",
-    shortcutFile: "./shortcuts/screenshot-ai-gemini.shortcut",
-    appStoreUrl: "https://apps.apple.com/jp/app/google-gemini/id6477489729",
-    requiresApp: true,
-  },
-  {
-    id: "grok",
-    name: "Grok",
-    icloudUrl: "",
-    shortcutFile: "./shortcuts/screenshot-ai-grok.shortcut",
-    appStoreUrl: "https://apps.apple.com/jp/app/grok/id6670324846",
-    requiresApp: true,
   },
 ];
 
