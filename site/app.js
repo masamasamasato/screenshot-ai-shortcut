@@ -4,11 +4,19 @@ const FALLBACK_GUIDE =
   "https://github.com/masamasamasato/screenshot-ai-shortcut/blob/main/docs/shortcuts.md";
 
 const FALLBACK_SHORTCUTS = [
-  { id: "apple", name: "Apple", icloudUrl: "", appStoreUrl: "", requiresApp: false },
+  {
+    id: "apple",
+    name: "Apple",
+    icloudUrl: "",
+    shortcutFile: "./shortcuts/screenshot-ai-apple.shortcut",
+    appStoreUrl: "",
+    requiresApp: false,
+  },
   {
     id: "chatgpt",
     name: "ChatGPT",
     icloudUrl: "",
+    shortcutFile: "./shortcuts/screenshot-ai-chatgpt.shortcut",
     appStoreUrl: "https://apps.apple.com/jp/app/chatgpt/id6448311069",
     requiresApp: false,
   },
@@ -16,6 +24,7 @@ const FALLBACK_SHORTCUTS = [
     id: "claude",
     name: "Claude",
     icloudUrl: "",
+    shortcutFile: "./shortcuts/screenshot-ai-claude.shortcut",
     appStoreUrl: "https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684",
     requiresApp: true,
   },
@@ -23,6 +32,7 @@ const FALLBACK_SHORTCUTS = [
     id: "gemini",
     name: "Gemini",
     icloudUrl: "",
+    shortcutFile: "./shortcuts/screenshot-ai-gemini.shortcut",
     appStoreUrl: "https://apps.apple.com/jp/app/google-gemini/id6477489729",
     requiresApp: true,
   },
@@ -30,6 +40,7 @@ const FALLBACK_SHORTCUTS = [
     id: "grok",
     name: "Grok",
     icloudUrl: "",
+    shortcutFile: "./shortcuts/screenshot-ai-grok.shortcut",
     appStoreUrl: "https://apps.apple.com/jp/app/grok/id6670324846",
     requiresApp: true,
   },
@@ -71,8 +82,30 @@ function findShortcut(id) {
   return catalog.shortcuts.find((item) => item.id === id) || catalog.shortcuts[0];
 }
 
+function trimmed(value) {
+  return String(value || "").trim();
+}
+
 function hasIcloudUrl(shortcut) {
-  return Boolean(shortcut && String(shortcut.icloudUrl || "").trim());
+  return Boolean(trimmed(shortcut && shortcut.icloudUrl));
+}
+
+function hasShortcutFile(shortcut) {
+  return Boolean(trimmed(shortcut && shortcut.shortcutFile));
+}
+
+function resolveAddTarget(shortcut) {
+  if (hasIcloudUrl(shortcut)) {
+    return { href: trimmed(shortcut.icloudUrl), external: true, missing: false };
+  }
+  if (hasShortcutFile(shortcut)) {
+    return { href: trimmed(shortcut.shortcutFile), external: false, missing: false };
+  }
+  return {
+    href: catalog.guideUrl || FALLBACK_GUIDE,
+    external: true,
+    missing: true,
+  };
 }
 
 function hideNotice() {
@@ -96,6 +129,7 @@ function showMissingLinkNotice() {
 
 function render() {
   const shortcut = findShortcut(selectedId);
+  const target = resolveAddTarget(shortcut);
 
   buttons.forEach((button) => {
     const isSelected = button.dataset.ai === shortcut.id;
@@ -104,15 +138,13 @@ function render() {
   });
 
   cta.textContent = `${shortcut.name} 用ショートカットを追加`;
-
-  if (hasIcloudUrl(shortcut)) {
-    cta.href = shortcut.icloudUrl.trim();
+  cta.href = target.href;
+  if (target.external) {
     cta.target = "_blank";
     cta.rel = "noopener noreferrer";
   } else {
-    cta.href = catalog.guideUrl || FALLBACK_GUIDE;
-    cta.target = "_blank";
-    cta.rel = "noopener noreferrer";
+    cta.removeAttribute("target");
+    cta.removeAttribute("rel");
   }
 
   const showStore = Boolean(shortcut.requiresApp && shortcut.appStoreUrl);
@@ -148,7 +180,8 @@ buttons.forEach((button) => {
 
 cta.addEventListener("click", (event) => {
   const shortcut = findShortcut(selectedId);
-  if (hasIcloudUrl(shortcut)) {
+  const target = resolveAddTarget(shortcut);
+  if (!target.missing) {
     hideNotice();
     return;
   }

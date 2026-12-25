@@ -1,0 +1,30 @@
+name: Build signed shortcuts
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/signed-shortcut-distribution-3739
+    paths:
+      - scripts/build-shortcuts.py
+      - .github/workflows/build-shortcuts.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build and sign shortcuts
+        run: python3 scripts/build-shortcuts.py
+
+      - name: Upload signed shortcuts
+        uses: actions/upload-artifact@v5
+        with:
+          name: signed-shortcuts
+          path: site/shortcuts/*.shortcut
+          if-no-files-found: error
