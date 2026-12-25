@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="画面を撮って、好きな AI にすぐ質問。iPhone 用ショートカットの配布ページです。"
+    />
+    <title>スクショ AI 質問</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <h1>スクショ AI 質問</h1>
+        <p class="catch">画面を撮って、好きな AI にすぐ質問。</p>
+      </header>
+
+      <section class="picker" aria-labelledby="ai-label">
+        <p id="ai-label" class="label">使う AI</p>
+        <div class="ai-grid" role="group" aria-labelledby="ai-label">
+          <button type="button" class="ai-btn" data-ai="apple" aria-pressed="false">Apple</button>
+          <button type="button" class="ai-btn" data-ai="chatgpt" aria-pressed="false">ChatGPT</button>
+          <button type="button" class="ai-btn is-selected" data-ai="claude" aria-pressed="true">Claude</button>
+          <button type="button" class="ai-btn" data-ai="gemini" aria-pressed="false">Gemini</button>
+          <button type="button" class="ai-btn" data-ai="grok" aria-pressed="false">Grok</button>
+        </div>
+      </section>
+
+      <section class="cta-block">
+        <a
+          id="cta"
+          class="cta"
+          href="https://github.com/masamasamasato/screenshot-ai-shortcut/blob/main/docs/shortcuts.md"
+        >
+          Claude 用ショートカットを追加
+        </a>
+        <p id="notice" class="notice" hidden role="status" aria-live="polite" tabindex="-1"></p>
+        <p id="store-slot" class="store-slot">
+          <a
+            id="store-link"
+            class="store-link"
+            href="https://apps.apple.com/jp/app/claude-by-anthropic/id6473753684"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Claude アプリがまだの方は <span>App Store へ ↗</span>
+          </a>
+        </p>
+      </section>
+
+      <div class="spacer" aria-hidden="true"></div>
+
+      <footer class="help">
+        <details>
+          <summary>背面タップで起動する方法</summary>
+          <div class="help-body">
+            <ol>
+              <li>「設定」を開く</li>
+              <li>「アクセシビリティ」→「タッチ」→「背面タップ」</li>
+              <li>「ダブルタップ」を選ぶ</li>
+              <li>一覧から、追加したショートカットを選ぶ</li>
+            </ol>
+            <p>以降は、iPhone の背面を 2 回タップするだけで起動できます。</p>
+          </div>
+        </details>
+        <details>
+          <summary>別の AI に変えたいとき</summary>
+          <div class="help-body">
+            <p>
+              このページで別の AI を選んでショートカットを追加し、背面タップの割り当てを切り替えるだけで、いつでも変更できます。
+            </p>
+          </div>
+        </details>
+      </footer>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>
