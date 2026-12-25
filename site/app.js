@@ -91,6 +91,7 @@ function showMissingLinkNotice() {
   link.rel = "noopener noreferrer";
   link.textContent = "作成ガイドへ";
   notice.append(link, "）");
+  notice.focus();
 }
 
 function render() {
