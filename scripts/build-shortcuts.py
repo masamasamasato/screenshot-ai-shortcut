@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""5 本の iOS ショートカットを生成し、Shortcuty Sign で公開署名する。"""
+"""Apple / ChatGPT 用の iOS ショートカットを生成し、Shortcuty Sign で公開署名する。"""
 
 from __future__ import annotations
 
+import argparse
 import plistlib
 import subprocess
 import sys
@@ -26,6 +27,8 @@ SHORTCUTS = (
         "display_name": "スクショでAppleに質問",
         "filename": "screenshot-ai-apple.shortcut",
         "icon_color": 946986751,  # Dark Blue
+        "llm_model": "Apple Intelligence",
+        "continue_in_app": False,
     },
     {
         "id": "chatgpt",
@@ -33,27 +36,10 @@ SHORTCUTS = (
         "display_name": "スクショでChatGPTに質問",
         "filename": "screenshot-ai-chatgpt.shortcut",
         "icon_color": 4292093695,  # Green
-    },
-    {
-        "id": "claude",
-        "ai_name": "Claude",
-        "display_name": "スクショでClaudeに質問",
-        "filename": "screenshot-ai-claude.shortcut",
-        "icon_color": 4271458815,  # Orange
-    },
-    {
-        "id": "gemini",
-        "ai_name": "Gemini",
-        "display_name": "スクショでGeminiに質問",
-        "filename": "screenshot-ai-gemini.shortcut",
-        "icon_color": 463140863,  # Blue
-    },
-    {
-        "id": "grok",
-        "ai_name": "Grok",
-        "display_name": "スクショでGrokに質問",
-        "filename": "screenshot-ai-grok.shortcut",
-        "icon_color": 2846468607,  # Dark Gray
+        "llm_model": "ChatGPT",
+        "continue_in_app": True,
+        "continue_url": "chatgpt://",
+        "continue_title": "ChatGPT アプリで続ける",
     },
 )
 
@@ -65,8 +51,18 @@ MENU_ITEMS = (
 FREE_INPUT_TITLE = "自由に入力する"
 MENU_PROMPT = "どうしますか？"
 ASK_PROMPT = "質問を入力"
+RESULT_MENU_PROMPT = "回答のあとどうしますか？"
+COPY_ANSWER_TITLE = "回答をコピー"
+DONE_TITLE = "完了"
 SCREENSHOT_VARIABLE = "Screenshot"
 QUESTION_VARIABLE = "質問"
+ANSWER_VARIABLE = "回答"
+ASKLLM_OUTPUT_NAME = "Response"
+PLACEHOLDER = "\ufffc"
+LLM_PROMPT_PREFIX = (
+    "次のスクリーンショットを見て、質問に日本語で答えてください。\n\n質問:\n"
+)
+LLM_PROMPT_MIDDLE = "\n\nスクリーンショット:\n"
 
 UUID_NAMESPACE = uuid.UUID("8f3c1d2a-6b47-4e91-9c0a-2d7e5f18a4b3")
 
@@ -96,9 +92,36 @@ def stable_uuid(shortcut_id: str, role: str) -> str:
     return str(uuid.uuid5(UUID_NAMESPACE, f"{shortcut_id}:{role}")).upper()
 
 
+def utf16_len(value: str) -> int:
+    """Shortcuts の attachmentsByRange は NSString と同じ UTF-16 単位で数える。"""
+    return len(value.encode("utf-16-le")) // 2
+
+
 def token_text(value: str) -> dict:
     return {
         "Value": {"string": value, "attachmentsByRange": {}},
+        "WFSerializationType": "WFTextTokenString",
+    }
+
+
+def token_with_variables(parts: list[str | dict]) -> dict:
+    """文字列と名前付き変数を WFTextTokenString に組み立て、UTF-16 位置を正確に記録する。"""
+    chunks: list[str] = []
+    attachments: dict[str, dict] = {}
+    position = 0
+    for part in parts:
+        if isinstance(part, str):
+            chunks.append(part)
+            position += utf16_len(part)
+            continue
+        chunks.append(PLACEHOLDER)
+        attachments[f"{{{position}, 1}}"] = part
+        position += 1
+    return {
+        "Value": {
+            "string": "".join(chunks),
+            "attachmentsByRange": attachments,
+        },
         "WFSerializationType": "WFTextTokenString",
     }
 
@@ -126,14 +149,32 @@ def action(identifier: str, parameters: dict) -> dict:
     }
 
 
+def llm_prompt_token() -> dict:
+    return token_with_variables(
+        [
+            LLM_PROMPT_PREFIX,
+            named_variable(QUESTION_VARIABLE),
+            LLM_PROMPT_MIDDLE,
+            named_variable(SCREENSHOT_VARIABLE),
+        ]
+    )
+
+
+def result_menu_items(shortcut: dict) -> list[str]:
+    items = [COPY_ANSWER_TITLE]
+    if shortcut.get("continue_in_app"):
+        items.append(shortcut["continue_title"])
+    items.append(DONE_TITLE)
+    return items
+
+
 def build_actions(shortcut: dict) -> list[dict]:
     sid = shortcut["id"]
     screenshot_uuid = stable_uuid(sid, "takescreenshot")
-    menu_group = stable_uuid(sid, "menu-group")
+    question_menu = stable_uuid(sid, "question-menu")
+    result_menu = stable_uuid(sid, "result-menu")
+    askllm_uuid = stable_uuid(sid, "askllm")
     menu_items = [title for title, _text in MENU_ITEMS] + [FREE_INPUT_TITLE]
-    notice = (
-        f"質問をコピーしました。次の画面で貼り付けて送信してください（{shortcut['ai_name']}）"
-    )
 
     actions: list[dict] = [
         action(
@@ -154,8 +195,8 @@ def build_actions(shortcut: dict) -> list[dict]:
         action(
             "is.workflow.actions.choosefrommenu",
             {
-                "UUID": stable_uuid(sid, "menu-start"),
-                "GroupingIdentifier": menu_group,
+                "UUID": stable_uuid(sid, "question-menu-start"),
+                "GroupingIdentifier": question_menu,
                 "WFControlFlowMode": 0,
                 "WFMenuPrompt": token_text(MENU_PROMPT),
                 "WFMenuItems": menu_items,
@@ -170,8 +211,8 @@ def build_actions(shortcut: dict) -> list[dict]:
                 action(
                     "is.workflow.actions.choosefrommenu",
                     {
-                        "UUID": stable_uuid(sid, f"menu-case-{index}"),
-                        "GroupingIdentifier": menu_group,
+                        "UUID": stable_uuid(sid, f"question-menu-case-{index}"),
+                        "GroupingIdentifier": question_menu,
                         "WFControlFlowMode": 1,
                         "WFMenuItemTitle": title,
                     },
@@ -201,8 +242,8 @@ def build_actions(shortcut: dict) -> list[dict]:
             action(
                 "is.workflow.actions.choosefrommenu",
                 {
-                    "UUID": stable_uuid(sid, "menu-case-free"),
-                    "GroupingIdentifier": menu_group,
+                    "UUID": stable_uuid(sid, "question-menu-case-free"),
+                    "GroupingIdentifier": question_menu,
                     "WFControlFlowMode": 1,
                     "WFMenuItemTitle": FREE_INPUT_TITLE,
                 },
@@ -227,52 +268,108 @@ def build_actions(shortcut: dict) -> list[dict]:
             action(
                 "is.workflow.actions.choosefrommenu",
                 {
-                    "UUID": stable_uuid(sid, "menu-end"),
-                    "GroupingIdentifier": menu_group,
+                    "UUID": stable_uuid(sid, "question-menu-end"),
+                    "GroupingIdentifier": question_menu,
                     "WFControlFlowMode": 2,
                 },
             ),
             action(
-                "is.workflow.actions.getvariable",
+                "is.workflow.actions.askllm",
                 {
-                    "UUID": stable_uuid(sid, "get-question"),
-                    "CustomOutputName": QUESTION_VARIABLE,
-                    "WFVariable": attachment(named_variable(QUESTION_VARIABLE)),
+                    "UUID": askllm_uuid,
+                    "CustomOutputName": ASKLLM_OUTPUT_NAME,
+                    "WFLLMModel": shortcut["llm_model"],
+                    "WFLLMPrompt": llm_prompt_token(),
+                    "WFGenerativeResultType": "Text",
+                    "FollowUp": True,
+                },
+            ),
+            action(
+                "is.workflow.actions.setvariable",
+                {
+                    "UUID": stable_uuid(sid, "set-answer"),
+                    "WFVariableName": ANSWER_VARIABLE,
+                    "WFInput": attachment(
+                        action_output(askllm_uuid, ASKLLM_OUTPUT_NAME)
+                    ),
+                },
+            ),
+            action(
+                "is.workflow.actions.choosefrommenu",
+                {
+                    "UUID": stable_uuid(sid, "result-menu-start"),
+                    "GroupingIdentifier": result_menu,
+                    "WFControlFlowMode": 0,
+                    "WFMenuPrompt": token_text(RESULT_MENU_PROMPT),
+                    "WFMenuItems": result_menu_items(shortcut),
+                },
+            ),
+            action(
+                "is.workflow.actions.choosefrommenu",
+                {
+                    "UUID": stable_uuid(sid, "result-menu-copy"),
+                    "GroupingIdentifier": result_menu,
+                    "WFControlFlowMode": 1,
+                    "WFMenuItemTitle": COPY_ANSWER_TITLE,
                 },
             ),
             action(
                 "is.workflow.actions.setclipboard",
                 {
-                    "UUID": stable_uuid(sid, "setclipboard"),
-                    "WFInput": attachment(
-                        action_output(stable_uuid(sid, "get-question"), QUESTION_VARIABLE)
-                    ),
+                    "UUID": stable_uuid(sid, "copy-answer"),
+                    "WFInput": attachment(named_variable(ANSWER_VARIABLE)),
                 },
             ),
+        ]
+    )
+
+    if shortcut.get("continue_in_app"):
+        actions.extend(
+            [
+                action(
+                    "is.workflow.actions.choosefrommenu",
+                    {
+                        "UUID": stable_uuid(sid, "result-menu-continue"),
+                        "GroupingIdentifier": result_menu,
+                        "WFControlFlowMode": 1,
+                        "WFMenuItemTitle": shortcut["continue_title"],
+                    },
+                ),
+                action(
+                    "is.workflow.actions.setclipboard",
+                    {
+                        "UUID": stable_uuid(sid, "copy-answer-continue"),
+                        "WFInput": attachment(named_variable(ANSWER_VARIABLE)),
+                    },
+                ),
+                action(
+                    "is.workflow.actions.openurl",
+                    {
+                        "UUID": stable_uuid(sid, "open-chatgpt"),
+                        "WFInput": token_text(shortcut["continue_url"]),
+                    },
+                ),
+            ]
+        )
+
+    actions.extend(
+        [
             action(
-                "is.workflow.actions.notification",
+                "is.workflow.actions.choosefrommenu",
                 {
-                    "UUID": stable_uuid(sid, "notification"),
-                    "WFNotificationActionTitle": token_text(shortcut["display_name"]),
-                    "WFNotificationActionBody": token_text(notice),
-                    "WFNotificationActionSound": True,
+                    "UUID": stable_uuid(sid, "result-menu-done"),
+                    "GroupingIdentifier": result_menu,
+                    "WFControlFlowMode": 1,
+                    "WFMenuItemTitle": DONE_TITLE,
                 },
             ),
+            action("is.workflow.actions.nothing", {}),
             action(
-                "is.workflow.actions.getvariable",
+                "is.workflow.actions.choosefrommenu",
                 {
-                    "UUID": stable_uuid(sid, "get-screenshot"),
-                    "CustomOutputName": SCREENSHOT_VARIABLE,
-                    "WFVariable": attachment(named_variable(SCREENSHOT_VARIABLE)),
-                },
-            ),
-            action(
-                "is.workflow.actions.share",
-                {
-                    "UUID": stable_uuid(sid, "share"),
-                    "WFInput": attachment(
-                        action_output(stable_uuid(sid, "get-screenshot"), SCREENSHOT_VARIABLE)
-                    ),
+                    "UUID": stable_uuid(sid, "result-menu-end"),
+                    "GroupingIdentifier": result_menu,
+                    "WFControlFlowMode": 2,
                 },
             ),
         ]
@@ -284,7 +381,7 @@ def build_workflow(shortcut: dict) -> dict:
     return {
         "WFWorkflowName": shortcut["display_name"],
         "WFWorkflowActions": build_actions(shortcut),
-        "WFWorkflowClientVersion": "2607.0.3",
+        "WFWorkflowClientVersion": "2700.0.4",
         "WFWorkflowClientRelease": "3.0",
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
@@ -292,7 +389,7 @@ def build_workflow(shortcut: dict) -> dict:
             "WFWorkflowIconGlyphNumber": 61440,
             "WFWorkflowIconStartColor": shortcut["icon_color"],
         },
-        "WFWorkflowTypes": ["NCWidget", "WatchKit"],
+        "WFWorkflowTypes": ["NCWidget", "WatchKit", "ActionExtension"],
         "WFQuickActionSurfaces": [],
         "WFWorkflowInputContentItemClasses": INPUT_CONTENT_CLASSES,
         "WFWorkflowOutputContentItemClasses": [],
@@ -302,23 +399,136 @@ def build_workflow(shortcut: dict) -> dict:
     }
 
 
+def expected_prompt_attachments() -> dict[str, dict]:
+    prompt = llm_prompt_token()["Value"]
+    return prompt["attachmentsByRange"]
+
+
+def validate_unsigned_workflow(shortcut: dict, workflow: dict) -> None:
+    if workflow.get("WFWorkflowName") != shortcut["display_name"]:
+        raise RuntimeError(f"{shortcut['filename']} の表示名が一致しません")
+    if workflow.get("WFWorkflowHasShortcutInputVariables") is not False:
+        raise RuntimeError(
+            f"{shortcut['filename']} は共有入力待ちにならない設定である必要があります"
+        )
+    types = workflow.get("WFWorkflowTypes") or []
+    if "ActionExtension" not in types:
+        raise RuntimeError(f"{shortcut['filename']} に ActionExtension がありません")
+
+    actions = workflow["WFWorkflowActions"]
+    identifiers = [item["WFWorkflowActionIdentifier"] for item in actions]
+    for identifier in identifiers:
+        if not identifier.startswith("is.workflow.actions."):
+            raise RuntimeError(f"未検証のアクション識別子です: {identifier}")
+
+    forbidden = {
+        "is.workflow.actions.share",
+        "is.workflow.actions.notification",
+    }
+    for identifier in identifiers:
+        if identifier in forbidden:
+            raise RuntimeError(f"旧フローのアクションが残っています: {identifier}")
+
+    askllm_actions = [
+        item
+        for item in actions
+        if item["WFWorkflowActionIdentifier"] == "is.workflow.actions.askllm"
+    ]
+    if len(askllm_actions) != 1:
+        raise RuntimeError(f"{shortcut['filename']} の askllm が 1 件ではありません")
+
+    params = askllm_actions[0]["WFWorkflowActionParameters"]
+    if params.get("WFLLMModel") != shortcut["llm_model"]:
+        raise RuntimeError(f"{shortcut['filename']} の WFLLMModel が不正です")
+    if params.get("FollowUp") is not True:
+        raise RuntimeError(f"{shortcut['filename']} の FollowUp が True ではありません")
+
+    prompt = params.get("WFLLMPrompt") or {}
+    if prompt.get("WFSerializationType") != "WFTextTokenString":
+        raise RuntimeError(f"{shortcut['filename']} の WFLLMPrompt 形式が不正です")
+    value = prompt.get("Value") or {}
+    string = value.get("string") or ""
+    attachments = value.get("attachmentsByRange") or {}
+    expected = expected_prompt_attachments()
+    if attachments != expected:
+        raise RuntimeError(
+            f"{shortcut['filename']} の attachmentsByRange が期待値と一致しません: "
+            f"{attachments} != {expected}"
+        )
+
+    placeholder_positions = [
+        utf16_len(string[:index])
+        for index, char in enumerate(string)
+        if char == PLACEHOLDER
+    ]
+    range_positions = []
+    for key in sorted(
+        attachments, key=lambda item: int(item.strip("{}").split(",")[0].strip())
+    ):
+        start_text, length_text = key.strip("{}").split(",")
+        start = int(start_text.strip())
+        length = int(length_text.strip())
+        if length != 1:
+            raise RuntimeError(f"attachmentsByRange の長さが 1 ではありません: {key}")
+        range_positions.append(start)
+        if start < 0 or start >= utf16_len(string):
+            raise RuntimeError(f"attachmentsByRange が文字列範囲外です: {key}")
+        unit_index = 0
+        found = False
+        for char in string:
+            if unit_index == start:
+                if char != PLACEHOLDER:
+                    raise RuntimeError(
+                        f"{shortcut['filename']} の {key} がプレースホルダを指していません"
+                    )
+                found = True
+                break
+            unit_index += utf16_len(char)
+        if not found:
+            raise RuntimeError(f"{shortcut['filename']} の {key} を文字列上で特定できません")
+
+    if placeholder_positions != range_positions:
+        raise RuntimeError(
+            f"{shortcut['filename']} のプレースホルダ位置と attachmentsByRange がずれています: "
+            f"{placeholder_positions} != {range_positions}"
+        )
+
+    variable_names = [
+        attachments[key].get("VariableName")
+        for key in sorted(attachments, key=lambda item: int(item.strip("{}").split(",")[0]))
+    ]
+    if variable_names != [QUESTION_VARIABLE, SCREENSHOT_VARIABLE]:
+        raise RuntimeError(
+            f"{shortcut['filename']} のプロンプト変数が質問 / Screenshot ではありません"
+        )
+
+    clipboard_actions = [
+        item
+        for item in actions
+        if item["WFWorkflowActionIdentifier"] == "is.workflow.actions.setclipboard"
+    ]
+    if not clipboard_actions:
+        raise RuntimeError(f"{shortcut['filename']} に回答コピーがありません")
+    for item in clipboard_actions:
+        wf_input = item["WFWorkflowActionParameters"].get("WFInput") or {}
+        value = wf_input.get("Value") or {}
+        if value.get("VariableName") != ANSWER_VARIABLE:
+            raise RuntimeError(
+                f"{shortcut['filename']} のクリップボード対象が回答以外です"
+            )
+
+
 def write_unsigned(shortcut: dict, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
+    workflow = build_workflow(shortcut)
+    validate_unsigned_workflow(shortcut, workflow)
     with destination.open("wb") as handle:
-        plistlib.dump(build_workflow(shortcut), handle, fmt=plistlib.FMT_BINARY)
+        plistlib.dump(workflow, handle, fmt=plistlib.FMT_BINARY)
     raw = destination.read_bytes()
     if not raw.startswith(b"bplist00"):
         raise RuntimeError(f"{destination.name} が binary plist ではありません")
     loaded = plistlib.loads(raw)
-    if loaded.get("WFWorkflowName") != shortcut["display_name"]:
-        raise RuntimeError(f"{destination.name} の表示名が一致しません")
-    identifiers = [
-        item["WFWorkflowActionIdentifier"] for item in loaded["WFWorkflowActions"]
-    ]
-    allowed_prefixes = ("is.workflow.actions.",)
-    for identifier in identifiers:
-        if not identifier.startswith(allowed_prefixes):
-            raise RuntimeError(f"未検証のアクション識別子です: {identifier}")
+    validate_unsigned_workflow(shortcut, loaded)
 
 
 def sign_shortcut(unsigned: Path, signed: Path) -> None:
@@ -369,11 +579,13 @@ def validate_signed(path: Path) -> None:
         )
 
 
-def build_one(shortcut: dict, workdir: Path) -> Path:
+def build_one(shortcut: dict, workdir: Path, skip_sign: bool) -> Path:
     unsigned = workdir / f"{shortcut['id']}-unsigned.shortcut"
+    write_unsigned(shortcut, unsigned)
+    if skip_sign:
+        return unsigned
     signed_tmp = workdir / f"{shortcut['id']}-signed.shortcut"
     output = OUTPUT_DIR / shortcut["filename"]
-    write_unsigned(shortcut, unsigned)
     sign_shortcut(unsigned, signed_tmp)
     validate_signed(signed_tmp)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -382,17 +594,66 @@ def build_one(shortcut: dict, workdir: Path) -> Path:
     return output
 
 
+def remove_obsolete_shortcuts() -> None:
+    keep = {item["filename"] for item in SHORTCUTS}
+    if not OUTPUT_DIR.exists():
+        return
+    for path in OUTPUT_DIR.glob("*.shortcut"):
+        if path.name not in keep:
+            path.unlink()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--skip-sign",
+        action="store_true",
+        help="署名せず、未署名 binary plist だけを書き出す",
+    )
+    parser.add_argument(
+        "--unsigned-dir",
+        type=Path,
+        help="未署名ファイルの出力先。省略時は一時ディレクトリ",
+    )
+    return parser.parse_args()
+
+
 def main() -> int:
+    args = parse_args()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    remove_obsolete_shortcuts()
+
+    if args.skip_sign:
+        destination = args.unsigned_dir or Path(
+            tempfile.mkdtemp(prefix="screenshot-ai-unsigned-")
+        )
+        destination.mkdir(parents=True, exist_ok=True)
+        for shortcut in SHORTCUTS:
+            output = destination / shortcut["filename"]
+            write_unsigned(shortcut, output)
+            print(f"{output}  unsigned")
+        return 0
+
     with tempfile.TemporaryDirectory(prefix="screenshot-ai-shortcuts-") as tmp:
         workdir = Path(tmp)
+        if args.unsigned_dir:
+            args.unsigned_dir.mkdir(parents=True, exist_ok=True)
         for shortcut in SHORTCUTS:
-            output = build_one(shortcut, workdir)
+            if args.unsigned_dir:
+                write_unsigned(shortcut, args.unsigned_dir / shortcut["filename"])
+            output = build_one(shortcut, workdir, skip_sign=False)
             size = output.stat().st_size
             print(f"{output.relative_to(ROOT)}  {size} bytes  AEA1")
     leftovers = sorted(OUTPUT_DIR.glob("*-unsigned.shortcut"))
     if leftovers:
         raise RuntimeError("未署名ファイルが出力先に残っています")
+    extras = sorted(
+        path.name
+        for path in OUTPUT_DIR.glob("*.shortcut")
+        if path.name not in {item["filename"] for item in SHORTCUTS}
+    )
+    if extras:
+        raise RuntimeError(f"配布対象外のショートカットが残っています: {extras}")
     return 0
 
 
